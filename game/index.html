@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stadium Sparks — a tiny soccer game</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; padding: 0; background: #0b3d1e; height: 100%; }
+  body { display: flex; align-items: center; justify-content: center; }
+  #wrap { position: relative; width: 1280px; height: 800px; }
+  canvas { display: block; width: 1280px; height: 800px; background: #2e8b3a; }
+  #hint {
+    position: absolute; left: 0; right: 0; bottom: 6px; text-align: center;
+    color: rgba(255,255,255,0.85); font: 13px/1.4 system-ui, sans-serif;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.6); pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="1280" height="800"></canvas>
+  <div id="hint">WASD / arrows — move &nbsp;·&nbsp; J / Space — pass &nbsp;·&nbsp; K / Shift — shoot &nbsp;·&nbsp; L — sprint &nbsp;·&nbsp; Q — switch player &nbsp;·&nbsp; Click — pass toward mouse &nbsp;·&nbsp; Enter — kick off / restart</div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

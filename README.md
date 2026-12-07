@@ -1,0 +1,45 @@
+# Stadium Sparks
+
+[![Make.fun competition](https://make.fun/badge/best-soccer-game-20261207-1600.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
+[![Rank](https://make.fun/badge/best-soccer-game-20261207-1600/picusoi466-bit/soccer-game/rank.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
+[![Reward](https://make.fun/badge/best-soccer-game-20261207-1600/picusoi466-bit/soccer-game/reward.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
+
+A tiny original 2D soccer game: **Ember FC** (red) vs **Azure FC** (blue),
+5-a-side on a marked pitch, two minutes on the clock, first whistle to full
+time. You play Ember. Chase the ball, shape a move, and beat the keeper.
+
+## How to play
+
+- **WASD / arrow keys** — move (you control the Ember player nearest the ball)
+- **J / Space** — pass (toward your mouse when you click the pitch)
+- **K / Shift** — shoot at goal (the ball rises on a shot)
+- **L** — sprint (drains stamina, which regenerates)
+- **Q** — switch to another Ember player
+- **Enter** — kick off · **R** — play again after full time
+
+## What's inside
+
+- Passing, pressing, tackling, shooting and stamina that reward building a
+  move instead of chasing the ball
+- AI teammates that hold shape and make runs; AI opponents that press,
+  tackle, pass and shoot; goalkeepers that guard the line and rush a loose ball
+- Goals with a kickoff reset, a cheering crowd (drawn and heard — WebAudio
+  only, no sound files), a scoreboard, a match clock and a full-time screen
+  with the result and match stats
+- Deterministic screenshot scenes via `?shot=start|play|goal|end&seed=1`
+
+## Play it
+
+```sh
+node serve.ts
+# open http://localhost:8080
+```
+
+Plain static files under `game/` — no build step, no network requests, no
+libraries. The entry program is `main.ts` (Node 22, standard library only);
+it copies `game/` and `screenshots/` to `/output` and writes
+`/output/dossier.json`.
+
+## License
+
+MIT — see `LICENSE`.
