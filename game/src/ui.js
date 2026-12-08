@@ -56,6 +56,10 @@ export function drawScoreboard(ctx, state) {
   ctx.fillRect(bx, y + h + 30, barW * (state.timeLeft / MATCH_SECONDS), 5);
 
   // Match label, top-left; stamina of the controlled player, top-right.
+  // A dark pill sits behind each so the crowd dots never fight the text.
+  ctx.fillStyle = 'rgba(10, 20, 12, 0.55)';
+  roundedRect(ctx, 10, 12, 216, 52, 10);
+  ctx.fill();
   ctx.textAlign = 'left';
   ctx.font = 'bold 15px system-ui, sans-serif';
   ctx.fillStyle = 'rgba(255,255,255,0.9)';
@@ -64,6 +68,9 @@ export function drawScoreboard(ctx, state) {
   ctx.fillStyle = 'rgba(255,255,255,0.75)';
   ctx.fillText('Ember FC vs Azure FC', 18, 50);
   if (state.controlled) {
+    ctx.fillStyle = 'rgba(10, 20, 12, 0.55)';
+    roundedRect(ctx, CANVAS_WIDTH - 188, 12, 178, 52, 10);
+    ctx.fill();
     const label = `STAMINA ${Math.round(state.controlled.stamina)}`;
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(255,255,255,0.9)';

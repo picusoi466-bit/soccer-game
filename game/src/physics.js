@@ -9,11 +9,12 @@ export function clampToPitch(player) {
   player.y = Math.max(PITCH.y + r, Math.min(PITCH.y + PITCH.h - r, player.y));
 }
 
-export function movePlayer(player, dx, dy, dt) {
+export function movePlayer(player, dx, dy, dt, speedOverride) {
   const len = Math.hypot(dx, dy);
   if (len < 0.001) return;
-  player.x += (dx / len) * player.speed * dt;
-  player.y += (dy / len) * player.speed * dt;
+  const speed = speedOverride !== undefined ? speedOverride : player.speed;
+  player.x += (dx / len) * speed * dt;
+  player.y += (dy / len) * speed * dt;
   player.facing = Math.atan2(dy, dx);
   clampToPitch(player);
 }
@@ -81,6 +82,14 @@ export function stepBall(ball, dt) {
         else ball.vz = 0;
       }
     }
+    // Curl: a bending shot drifts sideways while it travels, fading fast.
+    if ((ball.curveX || ball.curveY) && Math.hypot(ball.vx, ball.vy) > 150) {
+      ball.vx += ball.curveX * sub;
+      ball.vy += ball.curveY * sub;
+      const fade = Math.pow(0.5, sub / 0.45);
+      ball.curveX *= fade;
+      ball.curveY *= fade;
+    }
     bounceOffWalls(ball);
   }
 }
@@ -146,7 +155,7 @@ export function dribbleBall(ball, carrier) {
   ball.vy = 0;
 }
 
-export function kickBall(ball, fromX, fromY, toX, toY, speed, rise = 0) {
+export function kickBall(ball, fromX, fromY, toX, toY, speed, rise = 0, curve = 0) {
   const dx = toX - fromX;
   const dy = toY - fromY;
   const d = Math.hypot(dx, dy) || 1;
@@ -156,6 +165,9 @@ export function kickBall(ball, fromX, fromY, toX, toY, speed, rise = 0) {
   ball.owner = null;
   ball.kickX = fromX;
   ball.kickY = fromY;
+  // Curve bends the ball sideways to its line of travel (a curling shot).
+  ball.curveX = (-dy / d) * curve;
+  ball.curveY = (dx / d) * curve;
 }
 
 // A loose ball is collected by the nearest player who runs onto it. The

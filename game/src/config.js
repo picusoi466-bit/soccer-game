@@ -67,12 +67,21 @@ export const TUNING = {
   ballStopSpeed: 12,
   dribbleDistance: 24, // ball sits this far ahead of its carrier
   passSpeed: 560,
+  throughBallSpeed: 660, // a ball slipped into space ahead of a runner
   shootSpeed: 880,
   shotRise: 46, // visual height a shot climbs to (pixels)
+  chipRise: 95, // a lobbed chip climbs high over the keeper
+  curlRise: 62, // a curling shot climbs toward the top corner
+  curlBend: 300, // lateral acceleration bending a curling shot (px/s^2)
   tackleRange: 26,
   tackleCooldown: 0.9, // seconds between steal attempts
   keeperSpeed: 250,
+  keeperClaimRange: 130, // how far a keeper comes out to claim a cross
   aiReaction: 0.12, // seconds between AI decisions
+  aiSprintDrain: 26, // stamina per second an AI player spends sprinting
+  aiStaminaRegen: 12, // stamina per second an AI player recovers
+  tiredThreshold: 30, // below this stamina a player slows down
+  tiredMinFactor: 0.62, // speed left at zero stamina
 };
 
 // A tiny deterministic RNG (mulberry32) so screenshot scenes are repeatable.

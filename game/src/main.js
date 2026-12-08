@@ -3,17 +3,18 @@
 // state lives here; every other module only reads or moves it.
 
 import {
-  CANVAS_WIDTH, CANVAS_HEIGHT, PITCH, MATCH_SECONDS, TEAMS, FORMATION,
+  CANVAS_WIDTH, CANVAS_HEIGHT, PITCH, GOAL_MOUTH, MATCH_SECONDS, TEAMS, FORMATION,
   TUNING, makeRng,
 } from './config.js';
 import { createInput, createKeyPresses } from './input.js';
 import { createAudio } from './audio.js';
-import { createCrowd, drawPitch, drawPlayer, drawBall } from './pitch.js';
+import { createCrowd, drawPitch, drawPlayer, drawBall, spawnConfetti, updateConfetti, drawConfetti } from './pitch.js';
 import {
   stepBall, dribbleBall, kickBall, checkGoal, nearestPlayer,
   separatePlayers, movePlayer, tryPickup,
 } from './physics.js';
-import { stepAi, shootAtGoal, formationSpot } from './ai.js';
+import { stepAi } from './ai.js';
+import { placedShot, curlShot, chipShot, playThroughBall, oneTwoPass } from './shooting.js';
 import { drawScoreboard, drawBanner, drawTitleScreen, drawFullTimeScreen } from './ui.js';
 import { parseShotQuery, resetToKickoff, applyShotScene } from './shots.js';
 
@@ -55,6 +56,13 @@ function createMatch() {
     trail: [],
     aiClock: 0,
     lastStealAt: -10,
+    lastPass: null, // { from, to, at } — the last pass, for one-two returns
+    shotInFlight: false, // a shot is travelling (for the near-miss wave)
+    shake: 0, // screen shake, in pixels, decaying after a goal
+    crowdWave: 0, // 0..1: the stands ripple after a near-miss
+    netShake: 0, // 0..1: the net ripples after a goal
+    confetti: [],
+    hold: false, // a frozen screenshot tableau: draw, but do not step
     audio,
     now: 0,
   };
@@ -86,6 +94,15 @@ function switchControlled() {
 function passBall() {
   const carrier = state.controlled;
   if (state.ball.owner !== carrier) return;
+  // A one-two: we just received the ball and the passer is still open —
+  // return it first-time and take their marker out of the game.
+  const last = state.lastPass;
+  if (last && last.to === carrier && state.now - last.at < 1.5 && last.from) {
+    oneTwoPass(carrier, state.ball, last.from);
+    state.lastPass = { from: carrier, to: last.from, at: state.now };
+    audio.pass();
+    return;
+  }
   const mates = state.players.filter((p) => p.team === TEAMS.home && p !== carrier);
   // Pass toward the mouse when it points at a teammate's side, else to the
   // best-placed teammate.
@@ -96,34 +113,51 @@ function passBall() {
     if (d < bestD) { bestD = d; target = mate; }
   }
   if (target && bestD < 260) {
-    kickBall(state.ball, carrier.x, carrier.y, target.x, target.y, TUNING.passSpeed);
+    // A through ball when the target is breaking forward into space.
+    const forward = (target.x - carrier.x) * (TEAMS.home.attacksRight ? 1 : -1);
+    if (forward > 40) {
+      playThroughBall(carrier, state.ball, target);
+    } else {
+      kickBall(state.ball, carrier.x, carrier.y, target.x, target.y, TUNING.passSpeed);
+      state.ball.owner = null;
+    }
+    state.lastPass = { from: carrier, to: target, at: state.now };
   } else {
-    // Lead the furthest-forward teammate.
+    // Lead the furthest-forward teammate with a through ball.
     const forward = [...mates].sort((a, b) => b.x - a.x)[0];
-    const lead = { x: forward.x + 60, y: forward.y };
-    kickBall(state.ball, carrier.x, carrier.y, lead.x, lead.y, TUNING.passSpeed);
+    playThroughBall(carrier, state.ball, forward);
+    state.lastPass = { from: carrier, to: forward, at: state.now };
   }
-  state.ball.owner = null;
   audio.pass();
 }
 
 function shootBall() {
   const carrier = state.controlled;
   if (state.ball.owner !== carrier) return;
-  const goalX = PITCH.x + PITCH.w;
-  const goalY = PITCH.y + PITCH.h / 2 + (Math.random() < 0.5 ? -55 : 55);
-  kickBall(state.ball, carrier.x, carrier.y, goalX, goalY, TUNING.shootSpeed, TUNING.shotRise);
-  state.ball.owner = null;
+  const goal = { x: PITCH.x + PITCH.w, y: PITCH.y + PITCH.h / 2 };
+  const dist = Math.hypot(goal.x - carrier.x, goal.y - carrier.y);
+  const keeper = state.players.find((p) => p.team === TEAMS.away && p.role === 'keeper');
+  const keeperOffLine = keeper ? Math.hypot(keeper.x - goal.x, keeper.y - goal.y) > 70 : false;
+  // Shot variety by situation: chip a keeper off his line, place it from
+  // close in, curl it from distance.
+  if (keeperOffLine) chipShot(carrier, state.ball, goal);
+  else if (dist < 190) placedShot(carrier, state.ball, goal);
+  else if (Math.random() < 0.5) curlShot(carrier, state.ball, goal);
+  else placedShot(carrier, state.ball, goal);
   state.shots.home += 1;
+  state.shotInFlight = true;
   audio.kick(1);
 }
 
 function humanStep(dt) {
   const me = state.controlled;
   if (!me) return;
-  // Movement.
+  // Movement. Tired legs lose pace, sprinting or not.
+  const tired = me.stamina < TUNING.tiredThreshold
+    ? TUNING.tiredMinFactor + (1 - TUNING.tiredMinFactor) * (me.stamina / TUNING.tiredThreshold)
+    : 1;
   const sprinting = (input.sprint || input.keys.has('KeyL')) && me.stamina > 1;
-  me.speed = sprinting ? TUNING.sprintSpeed : TUNING.playerSpeed;
+  me.speed = (sprinting ? TUNING.sprintSpeed : TUNING.playerSpeed) * tired;
   if (sprinting && (input.moveX !== 0 || input.moveY !== 0)) {
     me.stamina = Math.max(0, me.stamina - TUNING.sprintDrain * dt);
   } else {
@@ -209,6 +243,11 @@ function onGoal(scorerTeam) {
   state.ball.vx = 0;
   state.ball.vy = 0;
   state.concededTeam = scorerTeam === 'home' ? TEAMS.away : TEAMS.home;
+  // Feel: the screen shakes, the net ripples, confetti bursts over the goal.
+  state.shake = 9;
+  state.netShake = 1;
+  const mouthX = scorerTeam === 'home' ? PITCH.x + PITCH.w : PITCH.x;
+  spawnConfetti(state, mouthX, PITCH.y + PITCH.h / 2, Math.random, 110);
   audio.goalCheer();
 }
 
@@ -234,6 +273,19 @@ function frame(nowMs) {
 
   handleKeyPresses();
 
+  // Feel decays every frame, even between phases.
+  if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 22);
+  if (state.crowdWave > 0) state.crowdWave = Math.max(0, state.crowdWave - dt * 0.55);
+  if (state.netShake > 0) state.netShake = Math.max(0, state.netShake - dt * 0.8);
+  if (!state.hold) updateConfetti(state, dt);
+
+  // A frozen screenshot tableau: draw the staged scene, step nothing.
+  if (state.hold) {
+    drawFrame(nowMs);
+    requestAnimationFrame(frame);
+    return;
+  }
+
   if (state.phase === 'play') {
     state.timeLeft -= dt;
     if (state.timeLeft <= 0) {
@@ -251,6 +303,17 @@ function frame(nowMs) {
       else {
         stepBall(state.ball, dt);
         tryPickup(state.ball, state.players);
+      }
+      // A shot that whistles past the post: the crowd ripples in a wave.
+      if (state.shotInFlight) {
+        const nearLine = state.ball.x < PITCH.x + 60 || state.ball.x > PITCH.x + PITCH.w - 60;
+        const outsideMouth = Math.abs(state.ball.y - (PITCH.y + PITCH.h / 2)) > GOAL_MOUTH / 2;
+        if (nearLine && outsideMouth) {
+          state.crowdWave = 1;
+          state.shotInFlight = false;
+        } else if (state.ball.owner !== null || Math.hypot(state.ball.vx, state.ball.vy) < 120) {
+          state.shotInFlight = false;
+        }
       }
       // Keep the human on the nearest outfield player to the ball.
       if (state.ball.owner === null || state.ball.owner.team === TEAMS.away) {
@@ -284,12 +347,23 @@ function frame(nowMs) {
     if (state.banner.until <= 0) state.banner = null;
   }
 
-  // --- Draw ------------------------------------------------------------
+  drawFrame(nowMs);
+
+  requestAnimationFrame(frame);
+}
+
+// --- Draw --------------------------------------------------------------
+function drawFrame(nowMs) {
+  ctx.save();
+  if (state.shake > 0) {
+    ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
+  }
   drawPitch(ctx, state, nowMs);
   for (const player of state.players) {
     drawPlayer(ctx, player, player === state.controlled, nowMs);
   }
   drawBall(ctx, state.ball, state.trail);
+  drawConfetti(ctx, state);
   drawScoreboard(ctx, state);
   if (state.banner) drawBanner(ctx, state.banner.text, state.banner.sub, state.banner.color);
   if (state.phase === 'goal' && state.goalBanner) {
@@ -297,8 +371,7 @@ function frame(nowMs) {
   }
   if (state.phase === 'title') drawTitleScreen(ctx, state);
   if (state.phase === 'fulltime') drawFullTimeScreen(ctx, state);
-
-  requestAnimationFrame(frame);
+  ctx.restore();
 }
 
 requestAnimationFrame(frame);

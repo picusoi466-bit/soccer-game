@@ -41,10 +41,16 @@ export function drawPitch(ctx, state, timeMs) {
     ctx.fillRect(x + i * stripeW, y, stripeW + 1, h);
   }
 
-  // Crowd ring.
+  // Crowd ring: idle sway, a wave rolling through the stands on a
+  // near-miss, and a full jump when a goal goes in.
   const celebrating = state.phase === 'goal' || state.phase === 'fulltime';
+  const wave = state.crowdWave || 0;
   for (const dot of state.crowd) {
-    const jump = celebrating ? Math.abs(Math.sin(timeMs / 130 + dot.phase)) * 9 : Math.sin(timeMs / 700 + dot.phase) * 1.2;
+    let jump = Math.sin(timeMs / 700 + dot.phase) * 1.2;
+    if (celebrating) jump = Math.abs(Math.sin(timeMs / 130 + dot.phase)) * 9;
+    else if (wave > 0) {
+      jump = Math.abs(Math.sin(dot.x * 0.02 - timeMs / 90)) * 10 * wave;
+    }
     ctx.fillStyle = dot.color;
     ctx.beginPath();
     ctx.arc(dot.x, dot.y - jump, dot.r, 0, Math.PI * 2);
@@ -88,8 +94,8 @@ export function drawPitch(ctx, state, timeMs) {
     ctx.stroke();
   }
 
-  drawGoal(ctx, x, midY, 'left');
-  drawGoal(ctx, x + w, midY, 'right');
+  drawGoal(ctx, x, midY, 'left', state.netShake || 0, timeMs);
+  drawGoal(ctx, x + w, midY, 'right', state.netShake || 0, timeMs);
 }
 
 function drawBox(ctx, edgeX, midY, depth, height, side) {
@@ -108,9 +114,12 @@ function drawPenaltyArc(ctx, spotX, midY, side) {
   ctx.stroke();
 }
 
-function drawGoal(ctx, edgeX, midY, side) {
+function drawGoal(ctx, edgeX, midY, side, shake, timeMs) {
   const top = midY - GOAL_MOUTH / 2;
   const out = side === 'left' ? -GOAL_DEPTH : GOAL_DEPTH;
+  // A goal shakes the net: the mesh ripples for a second after the ball
+  // hits it.
+  const wobble = shake > 0 ? Math.sin(timeMs / 45) * 4 * shake : 0;
   // Net: white mesh on a dark frame.
   ctx.fillStyle = 'rgba(255,255,255,0.16)';
   ctx.fillRect(Math.min(edgeX, edgeX + out), top, GOAL_DEPTH, GOAL_MOUTH);
@@ -118,10 +127,10 @@ function drawGoal(ctx, edgeX, midY, side) {
   ctx.lineWidth = 1;
   for (let i = 1; i < 5; i++) {
     const gy = top + (GOAL_MOUTH / 5) * i;
-    ctx.beginPath(); ctx.moveTo(edgeX, gy); ctx.lineTo(edgeX + out, gy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(edgeX, gy); ctx.lineTo(edgeX + out + wobble, gy); ctx.stroke();
   }
   for (let i = 1; i < 3; i++) {
-    const gx = edgeX + (out / 3) * i;
+    const gx = edgeX + (out / 3) * i + wobble * 0.5;
     ctx.beginPath(); ctx.moveTo(gx, top); ctx.lineTo(gx, top + GOAL_MOUTH); ctx.stroke();
   }
   // Posts and crossbar.
@@ -135,89 +144,193 @@ function drawGoal(ctx, edgeX, midY, side) {
   ctx.stroke();
 }
 
-// A player: kit circle, trim ring, number, direction tick and stamina ring.
+// A player: shadow, kit with a centre stripe, number, direction tick and
+// a stamina pip when they are running on empty.
 export function drawPlayer(ctx, player, isControlled, timeMs) {
   const { x, y } = player;
   if (isControlled) {
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.arc(x, y, 21 + Math.sin(timeMs / 160) * 1.5, 0, Math.PI * 2);
+    ctx.arc(x, y, 22 + Math.sin(timeMs / 160) * 1.5, 0, Math.PI * 2);
     ctx.stroke();
   }
-  // Shadow.
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  // Shadow: a soft ellipse on the grass under the player.
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
   ctx.beginPath();
-  ctx.ellipse(x + 3, y + 5, 13, 6, 0, 0, Math.PI * 2);
+  ctx.ellipse(x + 3, y + 6, 14, 6.5, 0, 0, Math.PI * 2);
   ctx.fill();
-  // Kit.
+  if (player.diving) {
+    // A diving keeper stretches out full length toward the ball.
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(player.facing);
+    ctx.fillStyle = player.team.kit;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 24, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = player.team.trim;
+    ctx.globalAlpha = 0.9;
+    ctx.fillRect(-24, -3.5, 48, 7);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = player.team.trim;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 24, 11, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    // Shirt number with a dark outline so it reads on any stripe colour.
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 13px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+    ctx.lineWidth = 3;
+    ctx.strokeText(String(player.number), x, y + 0.5);
+    ctx.fillText(String(player.number), x, y + 0.5);
+    return;
+  }
+  // Kit body.
   ctx.fillStyle = player.team.kit;
   ctx.beginPath();
-  ctx.arc(x, y, 15, 0, Math.PI * 2);
+  ctx.arc(x, y, 16, 0, Math.PI * 2);
   ctx.fill();
+  // Centre stripe down the shirt, in the trim colour.
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, 16, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = player.team.trim;
+  ctx.globalAlpha = 0.9;
+  ctx.fillRect(x - 3.5, y - 16, 7, 32);
+  ctx.restore();
   ctx.strokeStyle = player.team.trim;
   ctx.lineWidth = 2.5;
   ctx.beginPath();
-  ctx.arc(x, y, 15, 0, Math.PI * 2);
+  ctx.arc(x, y, 16, 0, Math.PI * 2);
   ctx.stroke();
   // Facing tick.
   ctx.strokeStyle = player.team.trim;
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.moveTo(x, y);
-  ctx.lineTo(x + Math.cos(player.facing) * 19, y + Math.sin(player.facing) * 19);
+  ctx.lineTo(x + Math.cos(player.facing) * 20, y + Math.sin(player.facing) * 20);
   ctx.stroke();
-  // Shirt number.
+  // Shirt number, bold and readable at a glance — outlined so it reads
+  // on the trim stripe as well as on the kit.
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 12px system-ui, sans-serif';
+  ctx.font = 'bold 13px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+  ctx.lineWidth = 3;
+  ctx.strokeText(String(player.number), x, y + 0.5);
   ctx.fillText(String(player.number), x, y + 0.5);
   // Stamina arc under the controlled player.
   if (isControlled && player.stamina < 99) {
     ctx.strokeStyle = 'rgba(0,0,0,0.45)';
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.arc(x, y, 22, 0, Math.PI * 2);
+    ctx.arc(x, y, 23, 0, Math.PI * 2);
     ctx.stroke();
     ctx.strokeStyle = player.stamina > 30 ? '#7CFC00' : '#ffcf3f';
     ctx.beginPath();
-    ctx.arc(x, y, 22, -Math.PI / 2, -Math.PI / 2 + (player.stamina / 100) * Math.PI * 2);
+    ctx.arc(x, y, 23, -Math.PI / 2, -Math.PI / 2 + (player.stamina / 100) * Math.PI * 2);
     ctx.stroke();
+  }
+  // A tired AI player shows it: a small emptying bar under their feet.
+  if (!isControlled && player.stamina < 30) {
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillRect(x - 14, y + 20, 28, 5);
+    ctx.fillStyle = '#ffcf3f';
+    ctx.fillRect(x - 14, y + 20, 28 * (player.stamina / 30), 5);
   }
 }
 
-// The ball: white with dark panels, a shadow that stays on the grass while
-// the ball itself rises on a shot, and a faint trail at speed.
+// The ball: bigger and clearer, white with dark panels, a shadow that
+// stays on the grass and shrinks as the ball climbs, and a bright trail
+// at speed so it reads even when it flies.
 export function drawBall(ctx, ball, trail) {
   for (let i = 0; i < trail.length; i++) {
     const t = trail[i];
-    ctx.fillStyle = `rgba(255,255,255,${0.05 + 0.10 * (i / trail.length)})`;
+    ctx.fillStyle = `rgba(255,255,255,${0.10 + 0.14 * (i / trail.length)})`;
     ctx.beginPath();
-    ctx.arc(t.x, t.y, 5 + 3 * (i / trail.length), 0, Math.PI * 2);
+    ctx.arc(t.x, t.y, 6 + 4 * (i / trail.length), 0, Math.PI * 2);
     ctx.fill();
   }
-  // Ground shadow (stays put while the ball rises).
-  ctx.fillStyle = 'rgba(0,0,0,0.30)';
+  // Ground shadow: shrinks and fades as the ball rises off the grass.
+  const heightFactor = Math.max(0.35, 1 - ball.z * 0.008);
+  ctx.fillStyle = `rgba(0,0,0,${0.32 * heightFactor})`;
   ctx.beginPath();
-  ctx.ellipse(ball.x + 2, ball.y + 4, 9 - ball.z * 0.06, 4.5 - ball.z * 0.03, 0, 0, Math.PI * 2);
+  ctx.ellipse(ball.x + 2, ball.y + 5, 11 * heightFactor, 5.5 * heightFactor, 0, 0, Math.PI * 2);
   ctx.fill();
   const bx = ball.x;
   const by = ball.y - ball.z;
   ctx.fillStyle = COLORS.ball;
   ctx.beginPath();
-  ctx.arc(bx, by, 9, 0, Math.PI * 2);
+  ctx.arc(bx, by, 11, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = COLORS.ballPanel;
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(bx, by, 9, 0, Math.PI * 2);
+  ctx.arc(bx, by, 11, 0, Math.PI * 2);
   ctx.stroke();
+  // Pentagon panel + two spots: the ball reads as a ball, not a dot.
   ctx.fillStyle = COLORS.ballPanel;
   ctx.beginPath();
-  ctx.arc(bx - 2, by - 1, 3, 0, Math.PI * 2);
+  ctx.arc(bx - 2.5, by - 1.5, 3.6, 0, Math.PI * 2);
   ctx.fill();
   ctx.beginPath();
-  ctx.arc(bx + 4, by + 4, 2, 0, Math.PI * 2);
+  ctx.arc(bx + 5, by + 5, 2.4, 0, Math.PI * 2);
   ctx.fill();
+  ctx.beginPath();
+  ctx.arc(bx + 4, by - 6, 2, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// Confetti: coloured paper that bursts from the goal on a goal and flutters
+// down over the pitch. Spawned with a seeded RNG for screenshot scenes so
+// the burst is the same every run.
+export function spawnConfetti(state, x, y, rng, count = 90) {
+  const colors = ['#ffd23e', '#ff6b4a', '#ffffff', '#6db3ff', '#7CFC00', '#e86a92'];
+  const next = rng || Math.random;
+  for (let i = 0; i < count; i++) {
+    const angle = next() * Math.PI * 2;
+    const speed = 120 + next() * 320;
+    state.confetti.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 140,
+      rot: next() * Math.PI * 2,
+      vr: (next() - 0.5) * 12,
+      w: 5 + next() * 6,
+      h: 3 + next() * 4,
+      color: colors[Math.floor(next() * colors.length)],
+      life: 2.2 + next() * 0.8,
+    });
+  }
+}
+
+export function updateConfetti(state, dt) {
+  for (const c of state.confetti) {
+    c.x += c.vx * dt;
+    c.y += c.vy * dt;
+    c.vy += 420 * dt; // paper flutters down
+    c.vx *= 0.985;
+    c.rot += c.vr * dt;
+    c.life -= dt;
+  }
+  state.confetti = state.confetti.filter((c) => c.life > 0 && c.y < CANVAS_HEIGHT + 20);
+}
+
+export function drawConfetti(ctx, state) {
+  for (const c of state.confetti) {
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.rotate(c.rot);
+    ctx.globalAlpha = Math.min(1, c.life);
+    ctx.fillStyle = c.color;
+    ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+    ctx.restore();
+  }
 }

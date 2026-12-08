@@ -20,13 +20,19 @@ time. You play Ember. Chase the ball, shape a move, and beat the keeper.
 ## What's inside
 
 - Passing, pressing, tackling, shooting and stamina that reward building a
-  move instead of chasing the ball
-- AI teammates that hold shape and make runs; AI opponents that press,
-  tackle, pass and shoot; goalkeepers that guard the line and rush a loose ball
-- Goals with a kickoff reset, a cheering crowd (drawn and heard — WebAudio
-  only, no sound files), a scoreboard, a match clock and a full-time screen
-  with the result and match stats
+  move instead of chasing the ball — including through balls into space,
+  one-two wall passes, and three kinds of shot: placed, curling and chipped
+- AI teammates that hold shape and make runs; AI opponents that press in
+  pairs, tackle, pass and shoot; goalkeepers that claim crosses, dive
+  across goal to cut shots out, and distribute upfield — short roll-outs
+  or long punts. AI players tire too: a sprinting presser slows down
+  when their stamina runs low
+- Goals with a kickoff reset, screen shake, a shaking net, confetti over
+  the goal and a cheering crowd (drawn and heard — WebAudio only, no sound
+  files); a near-miss rolls a wave through the stands. A scoreboard, a
+  match clock and a full-time screen with the result and match stats
 - Deterministic screenshot scenes via `?shot=start|play|goal|end&seed=1`
+  — the cover is a shot in flight with the keeper diving, not a kickoff
 
 ## Play it
 
