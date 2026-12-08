@@ -7,23 +7,27 @@ import { PITCH, GOAL_MOUTH, GOAL_DEPTH, COLORS, CANVAS_WIDTH, CANVAS_HEIGHT } fr
 export function createCrowd(seedFn) {
   const dots = [];
   const rng = seedFn;
-  // A ring of spectators around the pitch, outside the touchlines.
-  for (let i = 0; i < 420; i++) {
-    const side = Math.floor(rng() * 4);
-    let x;
-    let y;
-    if (side === 0) { x = 14 + rng() * (CANVAS_WIDTH - 28); y = 10 + rng() * 62; }
-    else if (side === 1) { x = 14 + rng() * (CANVAS_WIDTH - 28); y = CANVAS_HEIGHT - 72 + rng() * 62; }
-    else if (side === 2) { x = 10 + rng() * 62; y = 90 + rng() * (CANVAS_HEIGHT - 180); }
-    else { x = CANVAS_WIDTH - 72 + rng() * 62; y = 90 + rng() * (CANVAS_HEIGHT - 180); }
-    dots.push({
-      x, y,
-      color: COLORS.crowd[Math.floor(rng() * COLORS.crowd.length)],
-      r: 2.4 + rng() * 2.2,
-      phase: rng() * Math.PI * 2,
-      speed: 2 + rng() * 3,
-    });
-  }
+  // Tidy stands: spectators sit in neat rows inside the stand bands
+  // (top, bottom, left, right), not scattered at random — at thumbnail
+  // size a row reads as a crowd, a scatter reads as dirt.
+  const rows = (x0, x1, y0, y1, stepX, stepY) => {
+    for (let y = y0; y <= y1; y += stepY) {
+      for (let x = x0; x <= x1; x += stepX) {
+        dots.push({
+          x: x + (rng() - 0.5) * 7,
+          y: y + (rng() - 0.5) * 5,
+          color: COLORS.crowd[Math.floor(rng() * COLORS.crowd.length)],
+          r: 2.6 + rng() * 1.8,
+          phase: rng() * Math.PI * 2,
+          speed: 2 + rng() * 3,
+        });
+      }
+    }
+  };
+  rows(24, CANVAS_WIDTH - 24, 16, 64, 22, 16); // top stand
+  rows(24, CANVAS_WIDTH - 24, CANVAS_HEIGHT - 64, CANVAS_HEIGHT - 16, 22, 16); // bottom stand
+  rows(16, 64, 110, CANVAS_HEIGHT - 110, 16, 22); // left stand
+  rows(CANVAS_WIDTH - 64, CANVAS_WIDTH - 16, 110, CANVAS_HEIGHT - 110, 16, 22); // right stand
   return dots;
 }
 
@@ -35,6 +39,13 @@ export function drawPitch(ctx, state, timeMs) {
   // Surround: dark green apron, then the striped grass.
   ctx.fillStyle = '#1d5c26';
   ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+  // Stand bands: dark strips behind the crowd rows so the stands read
+  // as stands, and the crowd never fights the grass.
+  ctx.fillStyle = '#123a1b';
+  ctx.fillRect(0, 0, CANVAS_WIDTH, 80);
+  ctx.fillRect(0, CANVAS_HEIGHT - 80, CANVAS_WIDTH, 80);
+  ctx.fillRect(0, 80, 80, CANVAS_HEIGHT - 160);
+  ctx.fillRect(CANVAS_WIDTH - 80, 80, 80, CANVAS_HEIGHT - 160);
   const stripeW = w / 14;
   for (let i = 0; i < 14; i++) {
     ctx.fillStyle = i % 2 === 0 ? COLORS.grassLight : COLORS.grassDark;
@@ -162,21 +173,26 @@ export function drawPlayer(ctx, player, isControlled, timeMs) {
   ctx.fill();
   if (player.diving) {
     // A diving keeper stretches out full length toward the ball.
+    // diveStretch (staged scenes only) makes the stretch read at a
+    // glance: the keeper lies horizontal across the goal mouth.
+    const stretch = player.diveStretch || 1;
+    const halfLen = 24 * stretch;
+    const halfWid = 11 * stretch;
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(player.facing);
     ctx.fillStyle = player.team.kit;
     ctx.beginPath();
-    ctx.ellipse(0, 0, 24, 11, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, halfLen, halfWid, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = player.team.trim;
     ctx.globalAlpha = 0.9;
-    ctx.fillRect(-24, -3.5, 48, 7);
+    ctx.fillRect(-halfLen, -3.5 * stretch, halfLen * 2, 7 * stretch);
     ctx.globalAlpha = 1;
     ctx.strokeStyle = player.team.trim;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.ellipse(0, 0, 24, 11, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, halfLen, halfWid, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
     // Shirt number with a dark outline so it reads on any stripe colour.
@@ -249,43 +265,77 @@ export function drawPlayer(ctx, player, isControlled, timeMs) {
 
 // The ball: bigger and clearer, white with dark panels, a shadow that
 // stays on the grass and shrinks as the ball climbs, and a bright trail
-// at speed so it reads even when it flies.
-export function drawBall(ctx, ball, trail) {
+// at speed so it reads even when it flies. `scale` is 1 in real play;
+// staged screenshot scenes pass 1.5 so the ball reads at thumbnail size.
+export function drawBall(ctx, ball, trail, scale = 1) {
   for (let i = 0; i < trail.length; i++) {
     const t = trail[i];
-    ctx.fillStyle = `rgba(255,255,255,${0.10 + 0.14 * (i / trail.length)})`;
+    ctx.fillStyle = `rgba(255,255,255,${0.16 + 0.20 * (i / trail.length)})`;
     ctx.beginPath();
-    ctx.arc(t.x, t.y, 6 + 4 * (i / trail.length), 0, Math.PI * 2);
+    ctx.arc(t.x, t.y, (6 + 4 * (i / trail.length)) * scale, 0, Math.PI * 2);
     ctx.fill();
   }
   // Ground shadow: shrinks and fades as the ball rises off the grass.
   const heightFactor = Math.max(0.35, 1 - ball.z * 0.008);
   ctx.fillStyle = `rgba(0,0,0,${0.32 * heightFactor})`;
   ctx.beginPath();
-  ctx.ellipse(ball.x + 2, ball.y + 5, 11 * heightFactor, 5.5 * heightFactor, 0, 0, Math.PI * 2);
+  ctx.ellipse(ball.x + 2, ball.y + 5, 11 * heightFactor * scale, 5.5 * heightFactor * scale, 0, 0, Math.PI * 2);
   ctx.fill();
   const bx = ball.x;
   const by = ball.y - ball.z;
+  const r = 11 * scale;
   ctx.fillStyle = COLORS.ball;
   ctx.beginPath();
-  ctx.arc(bx, by, 11, 0, Math.PI * 2);
+  ctx.arc(bx, by, r, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = COLORS.ballPanel;
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(bx, by, 11, 0, Math.PI * 2);
+  ctx.arc(bx, by, r, 0, Math.PI * 2);
   ctx.stroke();
   // Pentagon panel + two spots: the ball reads as a ball, not a dot.
   ctx.fillStyle = COLORS.ballPanel;
   ctx.beginPath();
-  ctx.arc(bx - 2.5, by - 1.5, 3.6, 0, Math.PI * 2);
+  ctx.arc(bx - 2.5 * scale, by - 1.5 * scale, 3.6 * scale, 0, Math.PI * 2);
   ctx.fill();
   ctx.beginPath();
-  ctx.arc(bx + 5, by + 5, 2.4, 0, Math.PI * 2);
+  ctx.arc(bx + 5 * scale, by + 5 * scale, 2.4 * scale, 0, Math.PI * 2);
   ctx.fill();
   ctx.beginPath();
-  ctx.arc(bx + 4, by - 6, 2, 0, Math.PI * 2);
+  ctx.arc(bx + 4 * scale, by - 6 * scale, 2 * scale, 0, Math.PI * 2);
   ctx.fill();
+}
+
+// A staged pass, drawn over the pitch: a bright arrow from passer to
+// receiver, with a pulsing ring on the receiver so the pass reads at a
+// glance. Only set in screenshot scenes (state.passArrow).
+export function drawPassArrow(ctx, arrow, timeMs) {
+  if (!arrow) return;
+  const { x1, y1, x2, y2 } = arrow;
+  const angle = Math.atan2(y2 - y1, x2 - x1);
+  ctx.save();
+  ctx.strokeStyle = '#ffd23e';
+  ctx.fillStyle = '#ffd23e';
+  ctx.lineWidth = 6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+  // Arrowhead at the receiver.
+  ctx.beginPath();
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - 22 * Math.cos(angle - 0.45), y2 - 22 * Math.sin(angle - 0.45));
+  ctx.lineTo(x2 - 22 * Math.cos(angle + 0.45), y2 - 22 * Math.sin(angle + 0.45));
+  ctx.closePath();
+  ctx.fill();
+  // Pulsing ring around the receiver.
+  ctx.strokeStyle = 'rgba(255,210,62,0.95)';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.arc(x2, y2, 28 + Math.sin(timeMs / 200) * 3, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
 }
 
 // Confetti: coloured paper that bursts from the goal on a goal and flutters

@@ -8,7 +8,7 @@ import {
 } from './config.js';
 import { createInput, createKeyPresses } from './input.js';
 import { createAudio } from './audio.js';
-import { createCrowd, drawPitch, drawPlayer, drawBall, spawnConfetti, updateConfetti, drawConfetti } from './pitch.js';
+import { createCrowd, drawPitch, drawPlayer, drawBall, drawPassArrow, spawnConfetti, updateConfetti, drawConfetti } from './pitch.js';
 import {
   stepBall, dribbleBall, kickBall, checkGoal, nearestPlayer,
   separatePlayers, movePlayer, tryPickup,
@@ -81,7 +81,13 @@ window.__sparks = state;
 
 // --- Screenshot scenes -------------------------------------------------
 const scene = parseShotQuery(window.location.search);
-if (scene) applyShotScene(state, scene);
+if (scene) {
+  applyShotScene(state, scene);
+  // Staged scenes are the dossier's photographs: hide the controls hint
+  // so the bottom of the frame is clean grass, not a line of tiny text.
+  const hint = document.getElementById('hint');
+  if (hint) hint.style.display = 'none';
+}
 
 // --- Human actions -----------------------------------------------------
 
@@ -359,10 +365,13 @@ function drawFrame(nowMs) {
     ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
   }
   drawPitch(ctx, state, nowMs);
+  // The staged pass arrow is a pitch marking: under the players, so the
+  // passer and receiver stay crisp on top of it.
+  drawPassArrow(ctx, state.passArrow, nowMs);
   for (const player of state.players) {
     drawPlayer(ctx, player, player === state.controlled, nowMs);
   }
-  drawBall(ctx, state.ball, state.trail);
+  drawBall(ctx, state.ball, state.trail, state.ballScale || 1);
   drawConfetti(ctx, state);
   drawScoreboard(ctx, state);
   if (state.banner) drawBanner(ctx, state.banner.text, state.banner.sub, state.banner.color);

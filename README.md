@@ -8,6 +8,11 @@ A tiny original 2D soccer game: **Ember FC** (red) vs **Azure FC** (blue),
 5-a-side on a marked pitch, two minutes on the clock, first whistle to full
 time. You play Ember. Chase the ball, shape a move, and beat the keeper.
 
+v3 (final round): the screenshot sheet leads with the GOAL moment, then a
+through ball, a diving save, and full time — the crowd sits in tidy stands
+rows, the hint bar stays out of staged shots, and the ball, the pass arrow
+and the diving keeper are all drawn to read at thumbnail size.
+
 ## How to play
 
 - **WASD / arrow keys** — move (you control the Ember player nearest the ball)
@@ -31,8 +36,11 @@ time. You play Ember. Chase the ball, shape a move, and beat the keeper.
   the goal and a cheering crowd (drawn and heard — WebAudio only, no sound
   files); a near-miss rolls a wave through the stands. A scoreboard, a
   match clock and a full-time screen with the result and match stats
-- Deterministic screenshot scenes via `?shot=start|play|goal|end&seed=1`
-  — the cover is a shot in flight with the keeper diving, not a kickoff
+- Deterministic screenshot scenes via `?shot=start|play|save|end&seed=1`
+  — the cover is the GOAL moment (big GOAL! banner, 2-1, 0:08 left, ball
+  in the net, confetti over the goal, keeper beaten in a dive); shot 2 is
+  a through ball with a pass arrow and a ringed receiver; shot 3 is a
+  keeper diving across his goal to save; shot 4 is the full-time screen
 
 ## Play it
 
